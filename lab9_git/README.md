@@ -34,3 +34,12 @@ sort.c только в Changes not staged for commit:
 ![Скриншот программы](images/git7.png)
 
 ![Скриншот программы](images/git8.png)
+
+Объединение ветки (ff-merge)
+Так как в master не было новых коммитов после создания feature/uppercase, произойдет Fast-forward (перемотка указателя):
+
+![Скриншот программы](images/git9.png)
+
+К концу выполнения задания на 4 журнал выглядел так:
+
+![Скриншот программы](images/git10.png)
