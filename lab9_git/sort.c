@@ -1,3 +1,4 @@
+#include<stdio.h>
 //Функция сортировки пузырьком
 void sort(int arr[], int n) {
     for (int i = 0; i < n-1; i++) {
@@ -11,3 +12,13 @@ void sort(int arr[], int n) {
     }
 }
 //Классная фукнция
+int main() {
+    int a[] = {4, 0};
+    int n = sizeof(a)/sizeof(a[0]);
+    sort(a, n);
+    for (int i = 0; i < n; i++) {
+        printf("%d ", a[i]);
+    }
+    printf("\n");
+    return 0;
+}
