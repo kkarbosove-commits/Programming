@@ -1,0 +1,84 @@
+#include "map/show/show.h"
+
+#include <stdio.h>
+#include "map/map.h"
+#include "common.h"
+
+
+void clear_output(void) {
+    printf("%s", CLEAR_OUTPUT);
+}
+
+void print_game_message(LevelMapMessage *message) {
+    const char *color;
+    switch (message->flag) {
+        case MSG_COMMON:
+            color = COLOR_WHITE;
+            break;
+        case MSG_UNCOMMON:
+            color = COLOR_YELLOW;
+            break;
+        case MSG_WARNING:
+            color = COLOR_RED;
+            break;
+    }
+
+    printf("\n%s%s%s\n", color, message->text, COLOR_RESET);
+}
+
+
+void show_map(LevelMap *map) {
+    MapChar matrix_to_show[map->height][map->width];
+
+    for (int i = 0; i < map->height; i++) {
+        for (int j = 0; j < map->width; j++) {
+            if (map->map[i][j] == WALL_FLAG) {
+                matrix_to_show[i][j] = WALL_CHAR;
+            } else {
+                matrix_to_show[i][j] = SPACE_CHAR;
+            }
+        }
+    }
+    
+    matrix_to_show[map->exit.y][map->exit.x] = EXIT_CHAR;
+    
+    if (map->chests != NULL) {
+        for (int i = 0; i < map->chests_count; i++) {
+            Point p = map->chests[i].position;
+            matrix_to_show[p.y][p.x] = CHEST_CHAR;
+        }
+    }
+    
+    if (map->enemies != NULL) {
+        for (int i = 0; i < map->enemies_count; i++) {
+            Point p = map->enemies[i].position;
+            matrix_to_show[p.y][p.x] = ENEMY_CHAR;
+        }
+    }
+
+    matrix_to_show[map->player.position.y][map->player.position.x] = PLAYER_CHAR;
+
+
+    clear_output();
+
+    printf("Этаж: %-3d | HP: %3d/%-3d | Монеты: %-4d | Осталось победить врагов: %d\n",
+       map->floor,
+       map->player.hp,
+       map->player.max_hp,
+       map->player.coins,
+       map->kills_to_go_count
+    );
+
+    for (int i = 0; i < map->height; i++) {
+        for (int j = 0; j < map->width; j++) {
+            MapChar ch = matrix_to_show[i][j];
+            printf("%s%c%s", ch.color, ch.symbol, COLOR_RESET);
+        }
+
+        printf("\n");
+    }
+
+    print_game_message(&map->message);
+
+    fflush(stdout); // Мгновенно выводим весь готовый кадр одним куском!
+}

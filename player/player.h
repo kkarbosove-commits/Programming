@@ -1,14 +1,18 @@
 #pragma once
 
-#include "map/map.h"
+#include "items/items.h"
+#include "common.h"
 
-typedef Player {
+typedef struct Player {
     Point position;
-    int hp;
-    int real_hp;
-    Inventory inventory;
+    unsigned int hp;
+    unsigned int max_hp;
+    // Inventory inventory;
     Weapon current_weapon;
     Armor current_armor;
     unsigned int coins;
-    char map_char;
+    int kills_count;
 } Player;
+
+// Возвращает реальное текущее хп игрока (с учётом брони)
+int get_real_hp(Player *player);

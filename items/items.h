@@ -1,16 +1,11 @@
 #pragma once
 
-typedef Weapon {
+typedef struct Weapon {
     //...
 
 } Weapon;
 
-typedef Armor {
+typedef struct Armor {
     //...
 
 } Armor;
-
-typedef Chest {
-    //...
-
-} Chest;
