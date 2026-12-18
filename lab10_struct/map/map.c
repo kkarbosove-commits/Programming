@@ -5,8 +5,9 @@
 #include <string.h>
 #include "map/matrix/matrix.h"
 #include "enemies/enemies.h"
+#include "messages/messages.h"
 #include "player/player.h"
-#include "common.h"
+#include "common/common.h"
 
 Point generate_random_point(int width, int height) {
     Point point = {
@@ -28,25 +29,65 @@ int is_empty_point(LevelMap *map, Point *point) {
     ) return 0;
 
     if (
-        map->map[point->y][point->x] == WALL_FLAG ||
+        is_wall(point->x, point->y, map) ||
         is_points_equal(&map->player.position, point) ||
         is_points_equal(&map->exit, point) ||
         is_points_equal(&map->spawn, point)
     ) return 0;
 
-    if (map->enemies != NULL) {
-        for (int i = 0; i < map->enemies_count; i++) {
-            if (is_points_equal(&map->enemies[i].position, point)) return 0;
-        }
-    }
+    if (is_having_alive_enemy(point->x, point->y, map)) return 0;
 
-    if (map->chests != NULL) {
-        for (int i = 0; i < map->chests_count; i++) {
-            if (is_points_equal(&map->chests[i].position, point)) return 0;
-        }
-    }
+    if (is_having_closed_chest(point->x, point->y, map)) return 0;
 
     return 1;
+}
+
+int is_wall(int x, int y, LevelMap *map) {
+    if ((map->map[y][x] & 1) == WALL_FLAG) {
+        return 1;
+    }
+    return 0;
+}
+
+int is_space(int x, int y, LevelMap *map) {
+    if ((map->map[y][x] & 1) == SPACE_FLAG) {
+        return 1;
+    }
+    return 0;
+}
+
+int is_fog(int x, int y, LevelMap *map) {
+    if ((map->map[y][x] & FOG_FLAG) == FOG_FLAG) {
+        return 1;
+    }
+    return 0;
+}
+
+Chest *is_having_closed_chest(int x, int y, LevelMap *map) {
+    if (map->chests != NULL) {
+        for (int i = 0; i < map->chests_count; i++) {
+            Chest chest = map->chests[i];
+            if (chest.is_closed && is_points_equal(&chest.position, &(Point){ .x = x, .y = y })) {
+                return &map->chests[i];
+            }
+        }
+    }
+
+    return NULL;
+}
+
+
+Enemy *is_having_alive_enemy(int x, int y, LevelMap *map) {
+    if (map->enemies != NULL) {
+        for (int i = 0; i < map->enemies_count; i++) {
+            Enemy enemy = map->enemies[i];
+            if (enemy.is_alive && is_points_equal(&enemy.position, &(Point){ .x = x, .y = y })) {
+                return &map->enemies[i];
+            }
+        }
+    }
+
+    return NULL;
 }
 
 void generate_walls(int width, int height, int **map_matrix, int v_count, int h_count) {
@@ -149,6 +190,7 @@ int generate_chests_arr(LevelMap *map) {
 
         // Компилятор уже знает, что map->chests - это указатель на Chest
         map->chests[i].position = position; 
+        map->chests[i].is_closed = 1;
     }
 
     return 0;
@@ -176,30 +218,76 @@ int generate_enemies_arr(LevelMap *map) {
             position = generate_random_point(map->width, map->height);
         }
 
+        Enemy enemy = generate_random_enemy(map->floor);
+        enemy.position = position;
+        enemy.is_alive = 1;
+
+        map->enemies[i] = enemy;
+
+        /*
         // Компилятор уже знает, что map->enemies - это указатель на Enemy
         map->enemies[i].position = position; 
+        map->enemies[i].is_alive = 1;
+        */
     }
 
     return 0;
+}
+
+void clear_from_fog(int x, int y, LevelMap *map) {
+    if (x >= 0 && x < map->width && y >= 0 && y < map->height) {
+        map->map[y][x] &= 1; // 0b01 - то есть оставляем лишь правый битик с типом клетки (стена/пусто) 
+    }
+}
+
+void clear_from_fog_around(int x, int y, LevelMap *map) {
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            clear_from_fog(
+                x + dx,
+                y + dy,
+                map
+            );
+        }
+    }
+}
+
+void send_level_map_message(char *text, MessageFlag flag, LevelMap *map) {
+    snprintf(map->message.text, sizeof(map->message.text), "%s", text);
+    map->message.flag = flag;
+
+    log_message(text);
 }
 
 int generate_map(LevelMap *map, int min_size, int floor, Player *player) {
     if (min_size < 5) min_size = 5;
     if (floor < 1) floor = 1;
 
-    map->width = min_size * 2 + (rand() % (min_size / 5 * floor + 1));
-    map->height = min_size + (rand() % (min_size / 10 * floor + 1));
+    int width = min_size * 2 + (rand() % (min_size / 5 * floor + 1));
+    int height = min_size + (rand() % (min_size / 10 * floor + 1));
 
-    // map->width = min_size * 2;
-    // map->height = min_size;
+    // int width = min_size * 2;
+    // int height = min_size;
 
-    map->map = generate_matrix((unsigned int) map->height, (unsigned int) map->width);
+    map->width = width;
+    map->height = height;
+
+    // generate_matrix(): внутри - calloc(), то есть изначально все клетки карты = 0 = SPACE_FLAG
+    map->map = generate_matrix((unsigned int) height, (unsigned int) width);
     if (map->map == NULL) return 1;
 
-    int v_walls_count = map->width / 16 - 1;
-    int h_walls_count = map->height / 8 - 1;
+    int v_walls_count = width / 16 - 1;
+    int h_walls_count = height / 8 - 1;
 
-    generate_walls(map->width, map->height, map->map, v_walls_count, h_walls_count);
+    generate_walls(width, height, map->map, v_walls_count, h_walls_count);
+
+    // Покрываем все клетки карты туманом!
+    for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+            // Левый из двух битиков становится 1 - значит клетка закрыта туманом (правый битик - тип клетки (стена/пусто))
+            map->map[y][x] |= FOG_FLAG; // FOG_FLAG = (1 << 1) = 0b10
+        }
+    }
 
     map->floor = floor;
     map->kills_to_go_count = 2 + floor;
@@ -207,25 +295,42 @@ int generate_map(LevelMap *map, int min_size, int floor, Player *player) {
     map->enemies_count = map->kills_to_go_count + min_size / 3 + floor;
     map->chests_count = floor + 2;
 
-    map->spawn = generate_random_point(map->width, map->height);
-    while (map->map[map->spawn.y][map->spawn.x] == WALL_FLAG) {
-        map->spawn = generate_random_point(map->width, map->height);
+    map->spawn = generate_random_point(width, height);
+    while (is_wall(map->spawn.x, map->spawn.y, map)) {
+        map->spawn = generate_random_point(width, height);
     }
 
-    map->exit = generate_random_point(map->width, map->height);
-    while (map->map[map->exit.y][map->exit.x] == WALL_FLAG || (map->exit.x == map->spawn.x && map->exit.y == map->spawn.y)) {
-        map->exit = generate_random_point(map->width, map->height);
+    map->exit = generate_random_point(width, height);
+    while (is_wall(map->exit.x, map->exit.y, map) || (map->exit.x == map->spawn.x && map->exit.y == map->spawn.y)) {
+        map->exit = generate_random_point(width, height);
     }
 
     map->player = *player;
     map->player.position = map->spawn;
+    map->player.current_floor_kills_count = 0;
+
+    // Клетки вокруг персонажа очищаем от тумана:
+    clear_from_fog_around(map->player.position.x, map->player.position.y, map);
 
     if (generate_chests_arr(map) != 0) return 1;
 
     if (generate_enemies_arr(map) != 0) return 1;
 
+    // Сообщение о начале игры!
+    char message[sizeof(map->message.text)];
+    snprintf(message, sizeof(map->message.text), "Добро пожаловать на %d этаж!", floor);
+    send_level_map_message(message, MSG_COMMON, map);
+
+    /*
     snprintf(map->message.text, sizeof(map->message.text), "Добро пожаловать на %d этаж!", floor);
+
+    char message[sizeof(map->message.text)];
+    snprintf(message, sizeof(map->message.text), "Добро пожаловать на %d этаж!", floor);
+
+    log_message(message);
+
     map->message.flag = MSG_COMMON;
+    */
 
     return 0;
 }

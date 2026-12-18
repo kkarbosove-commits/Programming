@@ -2,12 +2,8 @@
 
 #include <stdio.h>
 #include "map/map.h"
-#include "common.h"
+#include "common/common.h"
 
-
-void clear_output(void) {
-    printf("%s", CLEAR_OUTPUT);
-}
 
 void print_game_message(LevelMapMessage *message) {
     const char *color;
@@ -23,49 +19,63 @@ void print_game_message(LevelMapMessage *message) {
             break;
     }
 
-    printf("\n%s%s%s\n", color, message->text, COLOR_RESET);
+    printf("\n");
+    print_colored_text(message->text, color);
+    printf("\n");
 }
 
 
 void show_map(LevelMap *map) {
     MapChar matrix_to_show[map->height][map->width];
 
-    for (int i = 0; i < map->height; i++) {
-        for (int j = 0; j < map->width; j++) {
-            if (map->map[i][j] == WALL_FLAG) {
-                matrix_to_show[i][j] = WALL_CHAR;
+    for (int y = 0; y < map->height; y++) {
+        for (int x = 0; x < map->width; x++) {
+            if (is_fog(x, y, map)) {
+                matrix_to_show[y][x] = FOG_CHAR;
+            } else if (is_wall(x, y, map)) {
+                matrix_to_show[y][x] = WALL_CHAR;
             } else {
-                matrix_to_show[i][j] = SPACE_CHAR;
+                matrix_to_show[y][x] = SPACE_CHAR;
             }
         }
     }
     
-    matrix_to_show[map->exit.y][map->exit.x] = EXIT_CHAR;
+    if (!is_fog(map->exit.x, map->exit.y, map)) {
+        matrix_to_show[map->exit.y][map->exit.x] = EXIT_CHAR;
+    }
     
     if (map->chests != NULL) {
         for (int i = 0; i < map->chests_count; i++) {
             Point p = map->chests[i].position;
-            matrix_to_show[p.y][p.x] = CHEST_CHAR;
+            if (is_having_closed_chest(p.x, p.y, map) && !is_fog(p.x, p.y, map)) {
+                matrix_to_show[p.y][p.x] = CHEST_CHAR;
+            }
         }
     }
     
     if (map->enemies != NULL) {
         for (int i = 0; i < map->enemies_count; i++) {
             Point p = map->enemies[i].position;
-            matrix_to_show[p.y][p.x] = ENEMY_CHAR;
+            if (is_having_alive_enemy(p.x, p.y, map) && !is_fog(p.x, p.y, map)) {
+                matrix_to_show[p.y][p.x] = ENEMY_CHAR;
+            }
         }
     }
 
     matrix_to_show[map->player.position.y][map->player.position.x] = PLAYER_CHAR;
 
-
+    printf("\033[?2026h"); // Замораживаем экран!
+    //set_cursor_home();
     clear_output();
 
-    printf("Этаж: %-3d | HP: %3d/%-3d | Монеты: %-4d | Осталось победить врагов: %d\n",
+    PlayerStats current_player_stats = get_real_stats(&map->player);
+
+    printf("Этаж: %-3d | HP: %3d/%-3d | Монеты: %-4d | Врагов побеждено: %d/%d\n",
        map->floor,
-       map->player.hp,
-       map->player.max_hp,
+       current_player_stats.hp,
+       current_player_stats.max_hp,
        map->player.coins,
+       map->player.current_floor_kills_count,
        map->kills_to_go_count
     );
 
@@ -80,5 +90,6 @@ void show_map(LevelMap *map) {
 
     print_game_message(&map->message);
 
+    printf("\033[?2026l"); // Размораживаем экран!
     fflush(stdout); // Мгновенно выводим весь готовый кадр одним куском!
 }
